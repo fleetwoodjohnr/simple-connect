@@ -1,6 +1,7 @@
 **New in 0.1.1:**
 - The README is now a full manual: installing, every view and setting, and shortcuts.
 - Fixed: the updater uses the download names GitHub actually serves.
+- Security: updated dependencies with published advisories, including the Remote Desktop (IronRDP) libraries.
 
 Simple Connect provides an SSH terminal, SFTP file browser, tunnels, network discovery, and remote desktop connections.
 

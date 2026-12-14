@@ -4,6 +4,7 @@
 
 - The README is now a full manual: installing, every view and setting, and shortcuts.
 - Fixed: the updater uses the download names GitHub actually serves.
+- Security: updated dependencies with published advisories, including the Remote Desktop (IronRDP) libraries.
 
 ## 0.1.0
 

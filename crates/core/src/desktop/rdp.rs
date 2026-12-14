@@ -35,7 +35,7 @@ use ironrdp_pdu::geometry::InclusiveRectangle;
 use ironrdp_pdu::rdp::capability_sets::MajorPlatformType;
 use ironrdp_pdu::rdp::client_info::{CompressionType, PerformanceFlags, TimezoneInfo};
 use ironrdp_session::image::DecodedImage;
-use ironrdp_session::{ActiveStage, ActiveStageBuilder, ActiveStageOutput, fast_path};
+use ironrdp_session::{ActiveStage, ActiveStageBuilder, ActiveStageOutput};
 use ironrdp_tokio::{FramedWrite, TokioFramed, single_sequence_step_read, split_tokio_framed};
 use secrecy::{ExposeSecret, SecretString};
 use serde::Deserialize;
@@ -222,13 +222,25 @@ fn config(p: &Params) -> ironrdp_connector::Config {
     ironrdp_connector::Config {
         desktop_size: DesktopSize { width: p.width, height: p.height },
         desktop_scale_factor: 0,
+        monitor_layout: None,
+        monitor_extended_layout: None,
+        desktop_physical_size: None,
+        desktop_orientation: None,
+        device_scale_factor: None,
+        relative_mouse_input: false,
+        enable_standard_rdp_security: false,
+        connection_type: ironrdp_pdu::gcc::ConnectionType::Lan,
+        remote_application_mode: false,
+        rail_support_level: ironrdp_pdu::rdp::capability_sets::RailSupportLevel::empty(),
+        support_dyn_vc_gfx_protocol: false,
+        enable_audio_capture: false,
         enable_tls: true,
         enable_credssp: true,
         credentials: Credentials::UsernamePassword { username: String::new(), password: String::new() },
         domain: None,
         client_build: 0,
         client_name: "simple-connect".into(),
-        keyboard_type: ironrdp_pdu::gcc::KeyboardType::IbmEnhanced,
+        keyboard_type: ironrdp_pdu::gcc::KeyboardType::IBM_ENHANCED,
         keyboard_subtype: 0,
         keyboard_functional_keys_count: 12,
         keyboard_layout: 0,
@@ -392,6 +404,9 @@ pub async fn finish(b: Begun, account: &str, password: &SecretString) -> Result<
         ironrdp_tokio::connect_finalize(upgraded, connector, &mut framed, &mut NoNetwork, ServerName::new(server_name), server_key, None)
             .await
             .map_err(connector_error)?;
+    let ironrdp_connector::ConnectionOutcome::Connected(result) = result else {
+        return Err(redirected());
+    };
     Ok(Connected { framed, result })
 }
 
@@ -577,15 +592,9 @@ fn is_bare_deactivate_all(p: &[u8]) -> bool {
     len == 6 && data.len() == 6 && u16::from_le_bytes([data[0], data[1]]) == 6 && data[2] & 0x0f == 0x06
 }
 
-fn bulk_decompressor(ct: CompressionType) -> Option<ironrdp_bulk::BulkCompressor> {
-    use ironrdp_bulk::CompressionType as Bulk;
-    let bulk = match ct {
-        CompressionType::K8 => Bulk::Rdp4,
-        CompressionType::K64 => Bulk::Rdp5,
-        CompressionType::Rdp6 => Bulk::Rdp6,
-        CompressionType::Rdp61 => Bulk::Rdp61,
-    };
-    ironrdp_bulk::BulkCompressor::new(bulk).ok()
+/// Following a redirect would mean connecting somewhere other than through the SSH tunnel.
+fn redirected() -> DesktopError {
+    DesktopError::new("protocol", "The server redirected Remote Desktop to another computer, which isn't supported.")
 }
 
 fn session_error(what: &str, e: impl std::fmt::Display) -> DesktopError {
@@ -603,7 +612,6 @@ pub async fn run(
     let Connected { framed, result } = c;
     let (mut reader, mut writer) = split_tokio_framed(framed);
     let size = result.desktop_size;
-    let compression = result.compression_type;
     let mut image = DecodedImage::new(PixelFormat::RgbA32, size.width, size.height);
     let activation = result.activation_factory;
     let mut stage: ActiveStage = ActiveStageBuilder {
@@ -644,7 +652,7 @@ pub async fn run(
                 if action == ironrdp_pdu::Action::X224 && is_bare_deactivate_all(&payload) {
                     vec![ActiveStageOutput::DeactivateAll]
                 } else {
-                    stage.process(&mut image, action, &payload).map_err(|e| session_error("decoding", e))?
+                    stage.process(&mut image, action, &payload, reader.last_read_at()).map_err(|e| session_error("decoding", e))?
                 }
             }
             cmd = rx.recv() => match cmd {
@@ -756,9 +764,6 @@ pub async fn run(
                         sink(m);
                     }
                 }
-                ActiveStageOutput::PointerPosition { .. }
-                | ActiveStageOutput::MultitransportRequest(_)
-                | ActiveStageOutput::AutoDetect(_) => {}
                 ActiveStageOutput::DeactivateAll => {
                     // Deactivation-Reactivation (e.g. after a resize): a new desktop size.
                     let mut seq = activation.create();
@@ -775,24 +780,22 @@ pub async fn run(
                             share_id,
                             enable_server_pointer,
                             pointer_software_rendering,
+                            static_channel_chunk_size,
+                            ..
                         } = seq.connection_activation_state()
                         {
                             image = DecodedImage::new(PixelFormat::RgbA32, desktop_size.width, desktop_size.height);
-                            stage.set_fastpath_processor(
-                                fast_path::ProcessorBuilder {
-                                    io_channel_id: seq.io_channel_id(),
-                                    user_channel_id: seq.user_channel_id(),
-                                    share_id,
-                                    enable_server_pointer,
-                                    pointer_software_rendering,
-                                    // IronRDP's own client passes None here, but the
-                                    // server keeps compressing after a reactivation.
-                                    bulk_decompressor: compression.and_then(bulk_decompressor),
-                                }
-                                .build(),
-                            );
-                            stage.set_share_id(share_id);
-                            stage.set_enable_server_pointer(enable_server_pointer);
+                            // The stage keeps its decompressor: the server keeps compressing after a reactivation.
+                            if !stage.reactivate(
+                                seq.io_channel_id(),
+                                seq.user_channel_id(),
+                                share_id,
+                                enable_server_pointer,
+                                pointer_software_rendering,
+                                static_channel_chunk_size,
+                            ) {
+                                return Err(session_error("reactivation", "invalid channel chunk size"));
+                            }
                             sink(size_message(&image));
                             dirty = Dirty::default();
                             dirty.add(full(&image));
@@ -804,6 +807,9 @@ pub async fn run(
                 ActiveStageOutput::Terminate(reason) => {
                     return Err(DesktopError::new("ended", "The remote desktop session ended.").with_details(reason.description()));
                 }
+                ActiveStageOutput::ServerRedirection(_) => return Err(redirected()),
+                // Pointer position, RemoteApp windows, monitor layout and the like: nothing to draw or answer.
+                _ => {}
             }
         }
     }
