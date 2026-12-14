@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+- The README is now a full manual: installing, every view and setting, and shortcuts.
+- Fixed: the updater uses the download names GitHub actually serves.
+
 ## 0.1.0
 
 - Installers for x64 and ARM64 Windows, macOS, and Linux.

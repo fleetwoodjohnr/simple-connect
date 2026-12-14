@@ -1,4 +1,8 @@
-Simple Connect 0.1.0 provides an SSH terminal, SFTP file browser, tunnels, network discovery, and remote desktop connections.
+**New in 0.1.1:**
+- The README is now a full manual: installing, every view and setting, and shortcuts.
+- Fixed: the updater uses the download names GitHub actually serves.
+
+Simple Connect provides an SSH terminal, SFTP file browser, tunnels, network discovery, and remote desktop connections.
 
 Downloads cover x64 and ARM64 Windows, macOS, and Linux:
 - Windows: run the architecture-matched setup.exe. OpenSSH is included; no SSH server or system service is installed.

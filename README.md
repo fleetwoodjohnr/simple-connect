@@ -39,6 +39,73 @@ OpenSSH, with a modern interface and secure defaults.
 |---|---|---|
 | ![Host key](docs/screenshots/trust-host.png) | ![Security](docs/screenshots/connection-security.png) | ![Errors](docs/screenshots/friendly-errors.png) |
 
+## Using Simple Connect
+
+### Make your first connection
+
+1. Press `Ctrl+K` (or click the search box at the top) and type `user@host`, or
+   click **+** next to **Connections** to save one.
+2. In the editor give it a **Name**, the **Host name or IP address**, **Port** and
+   **User name**, and choose how to **Sign in with**: Automatic, Password, Key file or
+   SSH agent. Folders, tags, color and icon are optional.
+3. The first time you connect to a server you are shown its key fingerprint. Check it
+   and approve it. If a known server's key later changes, the connection is blocked
+   until you decide.
+
+Don't know the address? Scan the local network from the Home page and connect to, or
+save, a device from the results.
+
+Under **Jump hosts → Connect through** you can list one or more
+`user@host:port` servers, separated by commas, in the order they are reached.
+
+Each open connection has its own tab with these views:
+
+### Terminal
+
+Open more shells with **+**, go full screen with the arrows at the right, and search
+with `Ctrl+Shift+F`. Fonts, colour scheme, scrollback, copy-on-select and the
+multi-line paste confirmation are in Settings. At a `sudo` prompt, press Enter to send
+the password you signed in with.
+
+### Files
+
+This computer is on one side and the server on the other. Drag between the panes, or
+from your desktop onto the server. The right-click menu has Open, Rename, Duplicate,
+Permissions and Copy path. **Transfers** (bottom right) shows the queue, where you can
+pause, resume and retry. Opening a text file edits it in the built-in editor.
+
+### Remote Desktop
+
+Choose how to open the desktop (share the current screen, a virtual desktop, RDP or
+Screen Sharing, depending on the server). If the server has nothing installed,
+**Set up…** guides you. The toolbar controls scaling, image quality, clipboard and
+special keys. Details: [REMOTE_DESKTOP.md](REMOTE_DESKTOP.md).
+
+![Remote desktop](docs/screenshots/remote-desktop.png)
+
+![Choosing how to open the desktop](docs/screenshots/remote-desktop-options.png)
+
+### Tunnels
+
+**New tunnel** adds a **Local** forward, a **Remote** forward or a **SOCKS proxy**.
+Tunnels are restored after a reconnect.
+
+### Connection
+
+Shows the server's key, the algorithms in use and the route taken.
+
+### Keys, passwords and locking (Settings, `Ctrl+,`)
+
+* **Keys:** generate Ed25519, ECDSA, RSA or FIDO2 keys, import keys, copy or export
+  the public key, change a passphrase.
+* **Saved passwords** go in your system keyring, or in an encrypted vault file with a
+  master password.
+* **App lock:** set a lock password, then lock after inactivity, on sleep, when the
+  desktop session locks, or with **Lock now**.
+* **Clipboard:** clear text copied from Simple Connect after a set time.
+* **Export / Import:** back up your connections, optionally with saved passwords,
+  encrypted with a backup password.
+
 ## How it works
 
 Every connection is made by the system `ssh` (OpenSSH 8.5+). Simple Connect writes a
@@ -49,10 +116,19 @@ ControlMaster connection. It implements no cryptography of its own. See
 
 ## Install
 
-Download the Windows installer, macOS DMG, Linux `.deb`, `.rpm` or AppImage from
-[GitHub Releases](https://github.com/fleetwoodjohnr/simple-connect/releases), or build it yourself
-([BUILDING.md](BUILDING.md)). Windows installers include OpenSSH. On Linux you need the OpenSSH client (`openssh-clients` on Fedora,
-`openssh-client` on Debian/Ubuntu).
+Download the file for your computer from the [latest release](https://github.com/fleetwoodjohnr/simple-connect/releases/latest).
+File names start with the system and processor (`linux-x86_64-…`, `windows-aarch64-…`);
+`x86_64`/`x64`/`amd64` is most PCs and Intel Macs, `aarch64`/`arm64` is Apple Silicon and ARM PCs.
+
+| System | File | How to install | Requirements |
+|---|---|---|---|
+| Windows | `…setup.exe` | Run it. SmartScreen may warn: **More info → Run anyway** | Windows 10 22H2+ or 11 (ARM64: 11). OpenSSH is included |
+| macOS | `….dmg` | Drag Simple Connect to Applications, then allow it in **System Settings → Privacy & Security** | macOS 13+ |
+| Ubuntu, Debian | `….deb` | `sudo apt install ./*Simple.Connect_*.deb` | Ubuntu 22.04+ / Debian 12+, `openssh-client` |
+| Fedora and other RPM | `….rpm` | `sudo dnf install ./*Simple.Connect-*.rpm` | `openssh-clients` |
+| Other Linux | `….AppImage` | `chmod +x` the file and run it | WebKitGTK 4.1, OpenSSH 8.5+ |
+
+Or build it yourself ([BUILDING.md](BUILDING.md)).
 
 Updates are checked at startup and daily. Settings → About lets you check manually,
 disable automatic checks, or install a signed update after closing active work. macOS
