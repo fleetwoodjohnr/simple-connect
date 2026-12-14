@@ -106,6 +106,15 @@ Shows the server's key, the algorithms in use and the route taken.
 * **Export / Import:** back up your connections, optionally with saved passwords,
   encrypted with a backup password.
 
+## Troubleshooting
+
+- **The connection is blocked because the server's key changed.** Find out why (a reinstall, a new machine at
+  the same address) before you accept the new key.
+- **Sign-in fails.** Check the user name and the **Sign in with** choice; for a key file, check that the server
+  has its public key.
+- **Remote Desktop has nothing to connect to.** Use **Set up…**, or see [REMOTE_DESKTOP.md](REMOTE_DESKTOP.md).
+- **A transfer stopped.** Resume or retry it from **Transfers**.
+
 ## How it works
 
 Every connection is made by the system `ssh` (OpenSSH 8.5+). Simple Connect writes a
