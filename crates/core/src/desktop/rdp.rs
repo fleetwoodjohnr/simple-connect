@@ -23,6 +23,7 @@ use ironrdp_cliprdr::pdu::{
     ClipboardFormat, ClipboardFormatId, ClipboardGeneralCapabilityFlags, FileContentsRequest, FileContentsResponse, FormatDataRequest,
     FormatDataResponse, LockDataId, OwnedFormatDataResponse,
 };
+use ironrdp_connector::Sequence as _;
 use ironrdp_connector::connection_activation::ConnectionActivationState;
 use ironrdp_connector::sspi::generator::NetworkRequest;
 use ironrdp_connector::{ConnectionResult, ConnectorErrorKind, ConnectorResult, Credentials, DesktopSize, ServerName};
@@ -592,6 +593,19 @@ fn is_bare_deactivate_all(p: &[u8]) -> bool {
     len == 6 && data.len() == 6 && u16::from_le_bytes([data[0], data[1]]) == 6 && data[2] & 0x0f == 0x06
 }
 
+/// xrdp compresses the FontMap that ends a reactivation, and IronRDP's activation
+/// sequence can't decompress. Returns where that frame's compression flags are. Only
+/// for plain ASCII bodies, which compression encodes as themselves.
+fn compressed_font_map(p: &[u8]) -> Option<usize> {
+    use ironrdp_pdu::rdp::headers::{ShareDataPdu, ShareDataPduType, decode_share_data};
+    let ctx = ironrdp_pdu::mcs::decode_send_data_indication(p).ok()?;
+    match decode_share_data(ctx).ok()?.pdu {
+        // compressedType (1) and compressedLength (2) precede the body.
+        ShareDataPdu::Compressed { pdu_type: ShareDataPduType::FontMap, data } if data.is_ascii() => p.len().checked_sub(data.len() + 3),
+        _ => None,
+    }
+}
+
 /// Following a redirect would mean connecting somewhere other than through the SSH tunnel.
 fn redirected() -> DesktopError {
     DesktopError::new("protocol", "The server redirected Remote Desktop to another computer, which isn't supported.")
@@ -769,9 +783,22 @@ pub async fn run(
                     let mut seq = activation.create();
                     let mut buf = WriteBuf::new();
                     loop {
-                        let written = single_sequence_step_read(&mut reader, &mut seq, &mut buf)
-                            .await
-                            .map_err(|e| session_error("reactivation", e))?;
+                        let written = match seq.next_pdu_hint() {
+                            Some(hint) => {
+                                let mut pdu = reader.read_by_hint(hint).await.map_err(|e| session_error("reactivation", e))?.to_vec();
+                                if let Some(flags) = compressed_font_map(&pdu) {
+                                    // The session's decompressor keeps a history, so it has to see the
+                                    // frame. It then rejects a FontMap as unexpected, which is fine here.
+                                    let _ = stage.process(&mut image, ironrdp_pdu::Action::X224, &pdu, None);
+                                    pdu[flags] &= 0x0f; // now a plain FontMap
+                                }
+                                buf.clear();
+                                seq.step(&pdu, None, &mut buf).map_err(|e| session_error("reactivation", e))?
+                            }
+                            None => single_sequence_step_read(&mut reader, &mut seq, &mut buf)
+                                .await
+                                .map_err(|e| session_error("reactivation", e))?,
+                        };
                         if written.size().is_some() {
                             writer.write_all(buf.filled()).await.map_err(|e| session_error("reactivation", e))?;
                         }
